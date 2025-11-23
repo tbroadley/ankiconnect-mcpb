@@ -1,0 +1,21 @@
+{
+  "name": "ankiconnect-mcpb",
+  "version": "1.0.0",
+  "description": "MCP server for interacting with Anki via AnkiConnect",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "keywords": [
+    "mcp",
+    "anki",
+    "ankiconnect",
+    "claude"
+  ],
+  "author": "Thomas Broadley",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
+
