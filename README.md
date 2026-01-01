@@ -6,8 +6,10 @@ A Model Context Protocol (MCP) server bundle that enables Claude Desktop to inte
 
 - **Add Notes**: Create new Anki cards with custom fields and tags
 - **Update Notes**: Edit existing card fields
+- **Bulk Update Notes**: Update multiple notes in a single call, each with different field updates
 - **Delete Notes**: Remove one or more cards from Anki
 - **Move Cards**: Transfer cards between decks
+- **Search Cards**: Search for existing notes by text content with support for Anki search syntax
 - **List Decks**: Get all available deck names
 - **List Models**: Get all available note type/model names
 
@@ -112,6 +114,47 @@ Update the fields of an existing note.
 }
 ```
 
+### anki_bulk_update_notes
+
+Update multiple notes in a single call. Each note can have different field updates. Returns a summary of successful and failed updates.
+
+**Parameters:**
+- `updates` (array, required): Array of update objects, each containing:
+  - `noteId` (integer, required): ID of the note to update
+  - `fields` (object, required): Dictionary of field names and new values
+
+**Example:**
+```json
+{
+  "updates": [
+    {
+      "noteId": 1234567890,
+      "fields": {
+        "Back": "Updated answer for note 1"
+      }
+    },
+    {
+      "noteId": 1234567891,
+      "fields": {
+        "Front": "Updated question",
+        "Back": "Updated answer for note 2"
+      }
+    }
+  ]
+}
+```
+
+**Returns:**
+- `success`: Overall success status
+- `totalCount`: Total number of updates attempted
+- `successCount`: Number of successfully updated notes
+- `failureCount`: Number of failed updates
+- `results`: Array of results for each note update, each containing:
+  - `noteId`: The note ID that was updated
+  - `success`: Whether the update succeeded
+  - `error`: Error message (if the update failed)
+  - `result`: AnkiConnect result (if the update succeeded)
+
 ### anki_delete_notes
 
 Delete one or more notes from Anki.
@@ -153,6 +196,36 @@ Get a list of all deck names in Anki.
 Get a list of all note type/model names in Anki.
 
 **Parameters:** None
+
+### anki_search_cards
+
+Search for existing notes/cards by text. Returns notes that contain the search text in any field. Supports Anki search syntax.
+
+**Parameters:**
+- `query` (string, required): Search query text. Can be plain text or Anki search syntax:
+  - Plain text: `"example"` - finds notes containing "example" in any field
+  - Field-specific: `Front:*text*` - finds notes where Front field contains "text"
+  - Regular expression: `re:pattern` - finds notes matching the regex pattern
+- `includeDetails` (boolean, optional): If true (default), returns full note details including fields and tags. If false, returns only note IDs.
+
+**Example:**
+```json
+{
+  "query": "capital of France",
+  "includeDetails": true
+}
+```
+
+**Returns:**
+- `query`: The search query used
+- `noteIds`: Array of note IDs matching the query
+- `count`: Number of notes found
+- `notes`: (if includeDetails is true) Array of note objects with:
+  - `noteId`: The note ID
+  - `modelName`: The note type/model name
+  - `tags`: Array of tags
+  - `fields`: Object with field names and values
+  - `cards`: Array of card IDs associated with the note
 
 ## Testing
 

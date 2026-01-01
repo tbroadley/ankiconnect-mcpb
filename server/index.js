@@ -189,6 +189,54 @@ class MCPServer {
           type: 'object',
           properties: {}
         }
+      },
+      {
+        name: 'anki_search_cards',
+        description: 'Search for existing cards/notes by text. Returns notes that contain the search text in any field. Supports Anki search syntax (e.g., "text", fieldname:"text", re:pattern).',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: {
+              type: 'string',
+              description: 'Search query text. Can be plain text or Anki search syntax (e.g., "exact text", Front:*text*, re:pattern)'
+            },
+            includeDetails: {
+              type: 'boolean',
+              description: 'If true, returns full note details including fields and tags. If false, returns only note IDs.',
+              default: true
+            }
+          },
+          required: ['query']
+        }
+      },
+      {
+        name: 'anki_bulk_update_notes',
+        description: 'Update multiple notes in a single call. Each note can have different field updates. Returns a summary of successful and failed updates.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            updates: {
+              type: 'array',
+              description: 'Array of update objects, each containing noteId and fields to update',
+              items: {
+                type: 'object',
+                properties: {
+                  noteId: {
+                    type: 'integer',
+                    description: 'ID of the note to update'
+                  },
+                  fields: {
+                    type: 'object',
+                    description: 'Dictionary of field names and new values to update',
+                    additionalProperties: { type: 'string' }
+                  }
+                },
+                required: ['noteId', 'fields']
+              }
+            }
+          },
+          required: ['updates']
+        }
       }
     ];
     
@@ -218,6 +266,10 @@ class MCPServer {
         result = await this.toolGetDeckNames(arguments_);
       } else if (toolName === 'anki_get_model_names') {
         result = await this.toolGetModelNames(arguments_);
+      } else if (toolName === 'anki_search_cards') {
+        result = await this.toolSearchCards(arguments_);
+      } else if (toolName === 'anki_bulk_update_notes') {
+        result = await this.toolBulkUpdateNotes(arguments_);
       } else {
         return {
           jsonrpc: '2.0',
@@ -305,6 +357,74 @@ class MCPServer {
     }
   }
   
+  async toolBulkUpdateNotes(args) {
+    const updates = args.updates || [];
+    
+    if (!updates || !Array.isArray(updates) || updates.length === 0) {
+      return { error: 'Missing required parameter: updates must be a non-empty array' };
+    }
+    
+    const results = [];
+    let successCount = 0;
+    let failureCount = 0;
+    
+    for (const update of updates) {
+      const noteId = update.noteId;
+      const fields = update.fields || {};
+      
+      // Validate each update object
+      if (!noteId || !fields || Object.keys(fields).length === 0) {
+        results.push({
+          noteId: noteId || null,
+          success: false,
+          error: 'Missing required parameters: noteId and fields are required'
+        });
+        failureCount++;
+        continue;
+      }
+      
+      // Call AnkiConnect to update the note
+      const response = await ankiRequest('updateNoteFields', {
+        note: {
+          id: noteId,
+          fields: fields
+        }
+      });
+      
+      if (response.error) {
+        results.push({
+          noteId: noteId,
+          success: false,
+          error: response.error
+        });
+        failureCount++;
+      } else if (response.result !== undefined) {
+        results.push({
+          noteId: noteId,
+          success: true,
+          result: response.result
+        });
+        successCount++;
+      } else {
+        results.push({
+          noteId: noteId,
+          success: false,
+          error: 'Unexpected response from AnkiConnect',
+          response: response
+        });
+        failureCount++;
+      }
+    }
+    
+    return {
+      success: true,
+      totalCount: updates.length,
+      successCount: successCount,
+      failureCount: failureCount,
+      results: results
+    };
+  }
+  
   async toolDeleteNotes(args) {
     const noteIds = args.noteIds || [];
     
@@ -366,6 +486,75 @@ class MCPServer {
       return { models: response.result, count: response.result.length };
     } else {
       return { error: 'Unexpected response from AnkiConnect', response: response };
+    }
+  }
+  
+  async toolSearchCards(args) {
+    const query = args.query;
+    const includeDetails = args.includeDetails !== false; // Default to true
+    
+    if (!query || typeof query !== 'string') {
+      return { error: 'Missing required parameter: query must be a non-empty string' };
+    }
+    
+    // First, find notes matching the query
+    const findResponse = await ankiRequest('findNotes', { query });
+    
+    if (findResponse.error) {
+      return { error: findResponse.error };
+    }
+    
+    const noteIds = findResponse.result || [];
+    
+    if (noteIds.length === 0) {
+      return { 
+        query: query,
+        noteIds: [],
+        count: 0,
+        message: 'No notes found matching the query'
+      };
+    }
+    
+    // If includeDetails is true, get full note information
+    if (includeDetails) {
+      const notesInfoResponse = await ankiRequest('notesInfo', { notes: noteIds });
+      
+      if (notesInfoResponse.error) {
+        // If notesInfo fails, still return the note IDs
+        return {
+          query: query,
+          noteIds: noteIds,
+          count: noteIds.length,
+          error: `Found ${noteIds.length} notes but failed to get details: ${notesInfoResponse.error}`
+        };
+      }
+      
+      const notes = notesInfoResponse.result || [];
+      
+      // Format the notes for easier use
+      const formattedNotes = notes.map(note => ({
+        noteId: note.noteId,
+        modelName: note.modelName,
+        tags: note.tags || [],
+        fields: Object.fromEntries(
+          Object.entries(note.fields || {}).map(([key, value]) => [key, value.value || ''])
+        ),
+        cards: note.cards || []
+      }));
+      
+      return {
+        query: query,
+        noteIds: noteIds,
+        count: noteIds.length,
+        notes: formattedNotes
+      };
+    } else {
+      // Just return the note IDs
+      return {
+        query: query,
+        noteIds: noteIds,
+        count: noteIds.length
+      };
     }
   }
   
