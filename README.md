@@ -11,7 +11,7 @@ A Model Context Protocol (MCP) server bundle that enables Claude Desktop to inte
 - **Move Cards**: Transfer cards between decks
 - **Search Cards**: Search for existing notes by text content with support for Anki search syntax
 - **List Decks**: Get all available deck names
-- **List Models**: Get all available note type/model names
+- **List Note Types**: Get all available note types/models with their field names
 
 ## Prerequisites
 
@@ -191,11 +191,35 @@ Get a list of all deck names in Anki.
 
 **Parameters:** None
 
-### anki_get_model_names
+### anki_list_note_types
 
-Get a list of all note type/model names in Anki.
+Get detailed information about all note types/models in Anki, including field names for each type.
 
 **Parameters:** None
+
+**Returns:**
+- `noteTypes`: Array of note type objects, each containing:
+  - `name`: The note type/model name
+  - `fields`: Array of field names for this note type
+  - `error`: (optional) Error message if field lookup failed for this specific model
+- `count`: Total number of note types
+
+**Example Response:**
+```json
+{
+  "noteTypes": [
+    {
+      "name": "Basic",
+      "fields": ["Front", "Back"]
+    },
+    {
+      "name": "Basic (and reversed card)",
+      "fields": ["Front", "Back"]
+    }
+  ],
+  "count": 2
+}
+```
 
 ### anki_search_cards
 
@@ -248,7 +272,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":
 Or test a tool call:
 
 ```bash
-echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"anki_get_deck_names","arguments":{}}}' | node server/index.js
+echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"anki_list_note_types","arguments":{}}}' | node server/index.js
 ```
 
 ## Troubleshooting
@@ -270,7 +294,7 @@ echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"anki_get_d
 ### Tool Execution Errors
 
 - Verify the deck name exists (use `anki_get_deck_names`)
-- Verify the model name exists (use `anki_get_model_names`)
+- Verify the model name exists (use `anki_list_note_types`)
 - Check that note IDs and card IDs are valid
 - Ensure required fields are provided for the note type
 

@@ -183,8 +183,8 @@ class MCPServer {
         }
       },
       {
-        name: 'anki_get_model_names',
-        description: 'Get a list of all note type/model names in Anki.',
+        name: 'anki_list_note_types',
+        description: 'Get detailed information about all note types/models in Anki, including field names for each type.',
         inputSchema: {
           type: 'object',
           properties: {}
@@ -264,8 +264,8 @@ class MCPServer {
         result = await this.toolMoveCards(arguments_);
       } else if (toolName === 'anki_get_deck_names') {
         result = await this.toolGetDeckNames(arguments_);
-      } else if (toolName === 'anki_get_model_names') {
-        result = await this.toolGetModelNames(arguments_);
+      } else if (toolName === 'anki_list_note_types') {
+        result = await this.toolListNoteTypes(arguments_);
       } else if (toolName === 'anki_search_cards') {
         result = await this.toolSearchCards(arguments_);
       } else if (toolName === 'anki_bulk_update_notes') {
@@ -477,16 +477,51 @@ class MCPServer {
     }
   }
   
-  async toolGetModelNames(args) {
-    const response = await ankiRequest('modelNames');
+  async toolListNoteTypes(args) {
+    // First, get all model names
+    const modelNamesResponse = await ankiRequest('modelNames');
     
-    if (response.error) {
-      return { error: response.error };
-    } else if (response.result !== undefined) {
-      return { models: response.result, count: response.result.length };
-    } else {
-      return { error: 'Unexpected response from AnkiConnect', response: response };
+    if (modelNamesResponse.error) {
+      return { error: modelNamesResponse.error };
     }
+    
+    if (modelNamesResponse.result === undefined) {
+      return { error: 'Unexpected response from AnkiConnect', response: modelNamesResponse };
+    }
+    
+    const modelNames = modelNamesResponse.result;
+    const noteTypes = [];
+    
+    // For each model, get its field names
+    for (const modelName of modelNames) {
+      const fieldNamesResponse = await ankiRequest('modelFieldNames', { modelName: modelName });
+      
+      if (fieldNamesResponse.error) {
+        // If field lookup fails for a specific model, still include it but note the error
+        noteTypes.push({
+          name: modelName,
+          fields: [],
+          error: `Failed to get fields: ${fieldNamesResponse.error}`
+        });
+      } else if (fieldNamesResponse.result !== undefined) {
+        noteTypes.push({
+          name: modelName,
+          fields: fieldNamesResponse.result
+        });
+      } else {
+        // Unexpected response for field names, but still include the model
+        noteTypes.push({
+          name: modelName,
+          fields: [],
+          error: 'Unexpected response when getting field names'
+        });
+      }
+    }
+    
+    return {
+      noteTypes: noteTypes,
+      count: noteTypes.length
+    };
   }
   
   async toolSearchCards(args) {
